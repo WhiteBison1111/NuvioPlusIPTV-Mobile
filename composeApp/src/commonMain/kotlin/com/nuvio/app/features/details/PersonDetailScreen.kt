@@ -72,6 +72,10 @@ import com.nuvio.app.features.details.components.ExpandableDescription
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.tmdb.TmdbMetadataService
 import com.nuvio.app.core.poster.withCustomPosterUrls
+import com.nuvio.app.features.citadel.CitadelActorHighlightsStrip
+import com.nuvio.app.features.citadel.CitadelActorTab
+import com.nuvio.app.features.citadel.CitadelActorTabBar
+import com.nuvio.app.features.citadel.CitadelWorkedWithSection
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import nuvio.composeapp.generated.resources.*
@@ -95,6 +99,7 @@ fun PersonDetailScreen(
     preferCrew: Boolean = false,
     onBack: () -> Unit,
     onOpenMeta: (MetaPreview) -> Unit,
+    onOpenPerson: (personId: Int, name: String, profilePath: String?) -> Unit = { _, _, _ -> },
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier,
@@ -150,6 +155,7 @@ fun PersonDetailScreen(
                 watchedKeys = watchedUiState.watchedKeys,
                 fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                 onOpenMeta = onOpenMeta,
+                onOpenPerson = onOpenPerson,
                 initialProfilePhoto = initialProfilePhoto,
                 avatarTransitionKey = resolvedAvatarTransitionKey,
                 sharedTransitionScope = sharedTransitionScope,
@@ -182,6 +188,7 @@ private fun PersonDetailContent(
     watchedKeys: Set<String>,
     fullyWatchedSeriesKeys: Set<String> = emptySet(),
     onOpenMeta: (MetaPreview) -> Unit,
+    onOpenPerson: (personId: Int, name: String, profilePath: String?) -> Unit = { _, _, _ -> },
     initialProfilePhoto: String? = null,
     avatarTransitionKey: String,
     sharedTransitionScope: SharedTransitionScope? = null,
@@ -233,6 +240,7 @@ private fun PersonDetailContent(
 
     val scrollState = rememberScrollState()
     val haptic = LocalHapticFeedback.current
+    var activeTab by remember(person.tmdbId) { mutableStateOf(CitadelActorTab.Overview) }
 
     // Hero collapse: 0 = fully expanded, 1 = fully collapsed
     val collapseProgress by remember {
@@ -289,6 +297,9 @@ private fun PersonDetailContent(
                         watchedKeys = watchedKeys,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                         onOpenMeta = onOpenMeta,
+                        onOpenPerson = onOpenPerson,
+                        activeTab = activeTab,
+                        onSelectTab = { activeTab = it },
                         fallbackProfilePhoto = initialProfilePhoto,
                         avatarTransitionKey = avatarTransitionKey,
                         sharedTransitionScope = sharedTransitionScope,
@@ -311,6 +322,26 @@ private fun PersonDetailContent(
                             animatedVisibilityScope = animatedVisibilityScope,
                         )
 
+                        Spacer(modifier = Modifier.height(16.dp))
+                        CitadelActorHighlightsStrip(
+                            personId = person.tmdbId,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        CitadelActorTabBar(
+                            selectedTab = activeTab,
+                            onSelect = { activeTab = it },
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+
+                        if (activeTab == CitadelActorTab.WorkedWith) {
+                            Spacer(modifier = Modifier.height(20.dp))
+                            CitadelWorkedWithSection(
+                                personId = person.tmdbId,
+                                onOpenPerson = onOpenPerson,
+                            )
+                        } else {
                         if (popularCredits.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(24.dp))
                             DetailPosterRailSection(
@@ -346,6 +377,7 @@ private fun PersonDetailContent(
                                 onPosterClick = onOpenMeta,
                             )
                         }
+                        }
 
                         Spacer(modifier = Modifier.height(32.dp))
                     }
@@ -371,6 +403,9 @@ private fun WidePersonDetailContent(
     watchedKeys: Set<String>,
     fullyWatchedSeriesKeys: Set<String> = emptySet(),
     onOpenMeta: (MetaPreview) -> Unit,
+    onOpenPerson: (personId: Int, name: String, profilePath: String?) -> Unit = { _, _, _ -> },
+    activeTab: CitadelActorTab = CitadelActorTab.Overview,
+    onSelectTab: (CitadelActorTab) -> Unit = {},
     fallbackProfilePhoto: String?,
     avatarTransitionKey: String,
     sharedTransitionScope: SharedTransitionScope?,
@@ -407,6 +442,22 @@ private fun WidePersonDetailContent(
                 .padding(start = 40.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(34.dp),
         ) {
+            CitadelActorHighlightsStrip(
+                personId = person.tmdbId,
+                modifier = Modifier.padding(end = 40.dp),
+            )
+            CitadelActorTabBar(
+                selectedTab = activeTab,
+                onSelect = onSelectTab,
+            )
+
+            if (activeTab == CitadelActorTab.WorkedWith) {
+                CitadelWorkedWithSection(
+                    personId = person.tmdbId,
+                    onOpenPerson = onOpenPerson,
+                    modifier = Modifier.padding(end = 40.dp),
+                )
+            } else {
             if (popularCredits.isNotEmpty()) {
                 DetailPosterRailSection(
                     title = stringResource(Res.string.person_popular),
@@ -438,6 +489,7 @@ private fun WidePersonDetailContent(
                     headerHorizontalPadding = 0.dp,
                     onPosterClick = onOpenMeta,
                 )
+            }
             }
         }
     }

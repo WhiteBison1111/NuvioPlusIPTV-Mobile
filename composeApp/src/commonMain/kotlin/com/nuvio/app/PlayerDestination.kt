@@ -16,6 +16,7 @@ import com.nuvio.app.features.player.PlayerLaunchStore
 import com.nuvio.app.features.player.PlayerScreen
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
 import com.nuvio.app.navigation.NuvioNavigator
+import com.nuvio.app.navigation.PersonDetailRoute
 import com.nuvio.app.navigation.PlayerRoute
 import kotlinx.coroutines.launch
 
@@ -142,6 +143,18 @@ internal fun PlayerDestination(
             openExternalStreamUrl(url)
         },
         onOpenPartyMedia = onOpenPartyMedia,
+        onOpenPerson = { personId, name, profilePath ->
+            if (personId > 0) {
+                onBack()
+                navController.navigate(
+                    PersonDetailRoute(
+                        personId = personId,
+                        personName = name,
+                        personPhoto = profilePath,
+                    ),
+                )
+            }
+        },
         modifier = Modifier.fillMaxSize(),
     )
 }

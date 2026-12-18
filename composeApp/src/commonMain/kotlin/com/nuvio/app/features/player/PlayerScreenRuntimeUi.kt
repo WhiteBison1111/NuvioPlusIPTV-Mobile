@@ -4,13 +4,26 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,7 +31,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.nuvio.app.features.citadel.CitadelApiClient
+import com.nuvio.app.features.citadel.CitadelCastCandidate
+import com.nuvio.app.features.citadel.CitadelSettingsRepository
+import com.nuvio.app.features.citadel.CitadelXRayOverlay
+import com.nuvio.app.features.citadel.CitadelXRayRequest
+import com.nuvio.app.features.citadel.CitadelXRayResponse
+import com.nuvio.app.features.citadel.captureActivePlayerFrameBase64
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -331,6 +358,12 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
 
+        RenderCitadelXRayLayer(
+            runtime = runtime,
+            isEpisode = isEpisode,
+            folded = fold != null,
+        )
+
         RenderPlayerControls(
             displayedPositionMs = displayedPositionMs,
             isEpisode = isEpisode,
@@ -360,6 +393,116 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             panelVisible = showPartyPanel && !isInPip,
         )
         RenderPlayerModals(displayedPositionMs = displayedPositionMs)
+    }
+}
+
+@Composable
+private fun BoxScope.RenderCitadelXRayLayer(
+    runtime: PlayerScreenRuntime,
+    isEpisode: Boolean,
+    folded: Boolean,
+) {
+    if (runtime.isLiveTv || folded || runtime.playerControlsLocked || runtime.errorMessage != null) return
+    val settings = remember { CitadelSettingsRepository.current }
+    if (!settings.xrayEnabled) return
+
+    val scope = rememberCoroutineScope()
+    val isPaused = !runtime.shouldPlay && !runtime.playbackSnapshot.isPlaying
+    var xrayVisible by remember { mutableStateOf(false) }
+    var xrayDismissedForPause by remember { mutableStateOf(false) }
+    var xrayLoading by remember { mutableStateOf(false) }
+    var xrayError by remember { mutableStateOf<String?>(null) }
+    var xrayResponse by remember { mutableStateOf<CitadelXRayResponse?>(null) }
+
+    fun triggerScan(forceRescan: Boolean) {
+        xrayVisible = true
+        xrayDismissedForPause = false
+        xrayLoading = true
+        xrayError = null
+        scope.launch {
+            val frame = runCatching { captureActivePlayerFrameBase64() }.getOrNull()
+            val meta = MetaDetailsRepository.peek(runtime.parentMetaType, runtime.parentMetaId)
+            val castList = meta?.cast.orEmpty().take(20).mapIndexed { idx, p ->
+                CitadelCastCandidate(
+                    id = p.tmdbId ?: (idx + 1),
+                    name = p.name,
+                    character = p.role ?: "Featured Role",
+                    profilePath = p.photo,
+                    roleKind = "live_action",
+                    order = idx,
+                )
+            }
+            val req = CitadelXRayRequest(
+                mediaId = meta?.imdbId ?: runtime.parentMetaId,
+                title = meta?.name ?: runtime.title,
+                releaseYear = meta?.releaseInfo,
+                mediaType = if (isEpisode) "series" else "movie",
+                season = runtime.activeSeasonNumber,
+                episode = runtime.activeEpisodeNumber,
+                timestampSec = (runtime.playbackSnapshot.positionMs / 1000.0).coerceAtLeast(0.0),
+                frameBase64 = frame,
+                forceRescan = forceRescan,
+                cast = castList,
+            )
+            CitadelApiClient.analyzeXRay(req)
+                .onSuccess { xrayResponse = it }
+                .onFailure { xrayError = it.message ?: "Citadel X-Ray scan failed" }
+            xrayLoading = false
+        }
+    }
+
+    LaunchedEffect(isPaused, runtime.activeSourceIdentityKey) {
+        if (!isPaused) {
+            xrayVisible = false
+            xrayDismissedForPause = false
+            xrayError = null
+        } else if (settings.autoXRayOnPause && !xrayDismissedForPause && !xrayVisible && runtime.initialLoadCompleted) {
+            triggerScan(forceRescan = false)
+        }
+    }
+
+    if (xrayVisible && isPaused) {
+        CitadelXRayOverlay(
+            title = runtime.title,
+            response = xrayResponse,
+            loading = xrayLoading,
+            errorMessage = xrayError,
+            onRescan = { triggerScan(forceRescan = true) },
+            onDismiss = {
+                xrayVisible = false
+                xrayDismissedForPause = true
+            },
+            onOpenPerson = { personId, name, profilePath ->
+                runtime.args.onOpenPerson(personId, name, profilePath)
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else if (isPaused && runtime.initialLoadCompleted && !xrayVisible) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 62.dp, end = 20.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xD9111116))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+                .clickable { triggerScan(forceRescan = false) }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = Color(0xFFFCD34D),
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "X-Ray",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 

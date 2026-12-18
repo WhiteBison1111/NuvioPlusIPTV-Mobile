@@ -203,6 +203,17 @@ internal fun PersonDestination(
         preferCrew = route.preferCrew,
         onBack = onBack,
         onOpenMeta = rememberOpenMeta(navController),
+        onOpenPerson = { pId, pName, pPhoto ->
+            if (pId > 0) {
+                navController.navigate(
+                    PersonDetailRoute(
+                        personId = pId,
+                        personName = pName,
+                        personPhoto = pPhoto,
+                    ),
+                )
+            }
+        },
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
         modifier = Modifier.fillMaxSize(),

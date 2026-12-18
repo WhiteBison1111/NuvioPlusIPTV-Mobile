@@ -44,6 +44,7 @@ internal data class PlayerScreenArgs(
     val launchId: Long? = null,
     val sourceFilename: String? = null,
     val onOpenPartyMedia: (PartyMedia) -> Unit = {},
+    val onOpenPerson: (personId: Int, name: String, profilePath: String?) -> Unit = { _, _, _ -> },
     val stream: com.nuvio.app.features.streams.StreamItem? = null,
     val stalkerMediaPolicy: com.nuvio.app.features.livetv.stalker.StalkerMediaPolicy? = null,
     val sourceFromLinkCache: Boolean = false,

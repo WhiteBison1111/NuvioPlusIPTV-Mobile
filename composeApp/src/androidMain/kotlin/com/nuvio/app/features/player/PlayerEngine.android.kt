@@ -1603,6 +1603,7 @@ private fun ExoPlayerSurface(
                     this.resizeMode = resizeMode.toExoResizeMode()
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                     playerViewRef = this
+                    com.nuvio.app.features.citadel.CitadelPlayerSurfaceRegistry.register(this)
                     reshapeIptv(this)
                     sidecarController.bindSubtitleView(this.subtitleView)
                     subtitleView?.addOnLayoutChangeListener { view, _, top, _, bottom, _, oldTop, _, oldBottom ->
@@ -1633,6 +1634,7 @@ private fun ExoPlayerSurface(
                 playerView.useController = useNativeController
                 playerView.resizeMode = resizeMode.toExoResizeMode()
                 playerViewRef = playerView
+                com.nuvio.app.features.citadel.CitadelPlayerSurfaceRegistry.register(playerView)
                 reshapeIptv(playerView)
                 sidecarController.bindSubtitleView(playerView.subtitleView)
                 syncPlayerViewKeepScreenOn()
@@ -2146,13 +2148,16 @@ private fun LibmpvPlayerSurface(
                         latestOnError.value(error.localizedMessage ?: "libmpv unavailable")
                     }
                     playerViewRef = this
+                    com.nuvio.app.features.citadel.CitadelPlayerSurfaceRegistry.register(this)
                 }
             },
             update = { view ->
                 playerViewRef = view
+                com.nuvio.app.features.citadel.CitadelPlayerSurfaceRegistry.register(view)
                 view.applyResizeMode(resizeMode)
             },
             onRelease = { view ->
+                com.nuvio.app.features.citadel.CitadelPlayerSurfaceRegistry.unregister(view)
                 if (playerViewRef === view) playerViewRef = null
                 view.releaseMpv()
             },

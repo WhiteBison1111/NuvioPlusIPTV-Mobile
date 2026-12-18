@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_settings_page_citadel">Citadel X-Ray &amp; AI</string>
+    <string name="compose_settings_root_citadel_description">Pause X-Ray Vision AI, Worker URL and Worked With</string>
+</resources>
